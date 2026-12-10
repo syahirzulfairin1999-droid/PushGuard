@@ -1,1 +1,42 @@
 # PushGuard
+
+PushGuard is a native Android app for troubleshooting delayed or missing push notifications on HyperOS China ROM, with the Xiaomi 17 Pro Max as the intended test device. It works on Android 8.0 and later.
+
+## What it checks
+
+| Check | What you can learn |
+| --- | --- |
+| Live network status | Default transport, Android internet validation, captive portal, and Data Saver status for PushGuard. Updates while the dashboard is open. |
+| FCM endpoint | An on-demand DNS lookup and TCP handshake to Google's `mtalk.google.com:5228` on the current network. Compare Wi-Fi and mobile data. |
+| Google components | Installation, enabled state, and version of Google Play services and the Play Store in the current profile. |
+| Local notification | Whether PushGuard can post to its own test channel. The dashboard checks the app permission, channel importance, and Do Not Disturb. |
+| Power and HyperOS | Current battery saver and idle state, Android battery optimization status, and a guided settings checklist for affected apps. |
+
+## Install
+
+1. Open the repository's **Actions** tab and select a successful **Android** run.
+2. Download and extract the **PushGuard-debug** artifact. Open `app-debug.apk` with Android's package installer. If prompted, Android may require you to allow installation from your chosen download or file manager app.
+3. Open PushGuard and tap **Send local test**. Grant notification permission if prompted, then check the notification tray.
+4. Tap **Check FCM endpoint** on Wi-Fi and again on mobile data. Follow the **HyperOS optimization guide** and compare the same harmless push test with the screen on, locked, idle, and after a network switch.
+
+The artifact is a debug-signed APK. Android requires matching signatures for in-place updates. If two CI builds have different debug signing keys, uninstall the old build before installing the new one.
+
+## Android and HyperOS limits
+
+Google Play services presence and one reachable FCM endpoint are preliminary checks. They cannot confirm delivery, registration, or the health of an existing FCM connection. A failed probe can also reflect DNS, routing, a temporary outage, or availability of that specific port or endpoint. The local test exercises Android notification display without Firebase.
+
+Android sandboxes other apps' notification channels and FCM registrations. HyperOS may impose additional background controls that public Android APIs cannot inspect. PushGuard opens normal Android settings for user-directed changes and cannot keep Google Play services alive or enforce a change in background policy. Monitoring pauses when the dashboard closes, and the current idle state can change as soon as the phone wakes.
+
+PushGuard does not read other apps' notifications, messages, passwords, or OTPs. It uses no privileged access, debugging mode, hidden APIs, account access, or system writes. The only outbound operation is the optional DNS lookup and TCP handshake for the endpoint check. PushGuard sends no application payload, identifiers, or diagnostic logs. There is no analytics SDK.
+
+See [research and device validation](docs/research.md) for the upstream projects, Android references, and manual test procedure.
+
+## Build
+
+Install JDK 17 and Android SDK Platform 36 with Build Tools 36.0.0. Set `ANDROID_HOME` or specify `sdk.dir` in `local.properties`.
+
+```sh
+./gradlew lintDebug testDebugUnitTest assembleDebug
+```
+
+APK path: `app/build/outputs/apk/debug/app-debug.apk`.
