@@ -2,6 +2,10 @@
 
 PushGuard is a native Android app for troubleshooting delayed or missing push notifications on HyperOS China ROM, with the Xiaomi 17 Pro Max as the intended test device. It works on Android 8.0 and later.
 
+## Advanced Google Services and FCM
+
+Open **Optimize Google Services** for firmware details, the Google component scan, official installation links, diagnostic reports, scheduled checks, and an optional real FCM test. See the [advanced feature, security and installation report](docs/advanced.md).
+
 ## What it checks
 
 | Check | What you can learn |
@@ -29,7 +33,7 @@ Google Play services presence and one reachable FCM endpoint are preliminary che
 
 Android sandboxes other apps' notification channels and FCM registrations. HyperOS may impose additional background controls that public Android APIs cannot inspect. PushGuard opens normal Android settings for user-directed changes and cannot keep Google Play services alive or enforce a change in background policy. Monitoring pauses when the dashboard closes, and the current idle state can change as soon as the phone wakes.
 
-PushGuard does not read other apps' notifications, messages, passwords, or OTPs. It uses no privileged access, debugging mode, hidden APIs, account access, or system writes. The only outbound operation is the optional DNS lookup and TCP handshake for the endpoint check. PushGuard sends no application payload, identifiers, or diagnostic logs. There is no analytics SDK.
+PushGuard does not read other apps' notifications, messages, passwords, or OTPs. It uses no privileged access, debugging mode, hidden APIs, account access, or system writes. Endpoint scans use DNS and a TCP handshake. The optional Firebase test sends the registration traffic required by the Firebase SDK after you configure your own project. Diagnostic logs stay local unless you export them. There is no analytics SDK.
 
 See the [technical audit and device acceptance procedure](docs/audit.md), and [research and device validation](docs/research.md) for the upstream projects, Android references, and manual test procedure.
 

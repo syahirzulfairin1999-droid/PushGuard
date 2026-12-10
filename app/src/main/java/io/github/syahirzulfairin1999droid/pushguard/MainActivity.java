@@ -121,6 +121,8 @@ public final class MainActivity extends Activity {
         summary.setPadding(0, dp(20), 0, dp(4));
         summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         body.addView(summary);
+        button(body, "Optimize Google Services",
+                () -> startActivity(new Intent(this, OptimizationActivity.class)));
 
         LinearLayout card = card("Network");
         network = detail(card);
