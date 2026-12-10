@@ -1,0 +1,18 @@
+name: Attach signed release APK
+on:
+  push:
+    branches: [release-assets]
+    paths: [.github/workflows/publish-release-apk.yml]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify and attach the existing signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check PushGuard-1.4.0.sha256
+          gh release upload v1.4.0 PushGuard-1.4.0.apk PushGuard-1.4.0.sha256
