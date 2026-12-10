@@ -132,7 +132,8 @@ public final class MainActivity extends Activity {
 
         card = card("Google Play services");
         google = detail(card);
-        button(card, "Open Play services settings", () -> appSettings(GMS));
+        button(card, getString(R.string.gms_settings_action), () -> appSettings(GMS));
+        button(card, getString(R.string.gms_guide_action), this::showGoogleServicesGuide);
 
         card = card("Notification display");
         notificationStatus = detail(card);
@@ -386,6 +387,29 @@ public final class MainActivity extends Activity {
                                 .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()),
                         Settings.ACTION_SETTINGS))
                 .show();
+    }
+
+    private void showGoogleServicesGuide() {
+        ApplicationInfo services = packageInfo(GMS);
+        int advice;
+        if (services == null) {
+            advice = R.string.gms_guide_missing;
+        } else if (!services.enabled) {
+            advice = R.string.gms_guide_disabled;
+        } else {
+            advice = R.string.gms_guide_enabled;
+        }
+        AlertDialog.Builder guide = new AlertDialog.Builder(this)
+                .setTitle(R.string.gms_guide_action)
+                .setMessage(getString(R.string.gms_guide_message,
+                        getString(advice)))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(R.string.gms_apps_action, (dialog, which) -> open(
+                        new Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS), Settings.ACTION_SETTINGS));
+        if (services != null) {
+            guide.setPositiveButton(R.string.gms_settings_action, (dialog, which) -> appSettings(GMS));
+        }
+        guide.show();
     }
 
     private void showGuide() {

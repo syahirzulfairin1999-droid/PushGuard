@@ -12,6 +12,7 @@ import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.os.Looper;
@@ -140,6 +141,47 @@ public class MainActivityTest {
             shadowOf(activity.getPackageManager()).installPackage(gms);
             activity.onWindowFocusChanged(true);
             assertNotNull(findText(root, "Play services: disabled · 99.1"));
+        }
+    }
+
+    @Test public void googleServicesGuideUsesTheCurrentPackageStateAndPublicSettings() {
+        try (ActivityController<MainActivity> controller = launch()) {
+            MainActivity activity = controller.get();
+            Button guideButton = button(activity, activity.getString(R.string.gms_guide_action));
+
+            guideButton.performClick();
+            AlertDialog guide = ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(shadowOf(guide).getMessage().toString().contains(
+                    activity.getString(R.string.gms_guide_missing)));
+            guide.getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS,
+                    shadowOf(activity).getNextStartedActivity().getAction());
+
+            PackageInfo services = new PackageInfo();
+            services.packageName = "com.google.android.gms";
+            services.applicationInfo = new ApplicationInfo();
+            services.applicationInfo.packageName = services.packageName;
+            services.applicationInfo.enabled = false;
+            shadowOf(activity.getPackageManager()).installPackage(services);
+
+            guideButton.performClick();
+            guide = ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(shadowOf(guide).getMessage().toString().contains(
+                    activity.getString(R.string.gms_guide_disabled)));
+            guide.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            Intent details = shadowOf(activity).getNextStartedActivity();
+            assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, details.getAction());
+            assertEquals("package:com.google.android.gms", details.getDataString());
+
+            activity.getPackageManager().setApplicationEnabledSetting(services.packageName,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP);
+            guideButton.performClick();
+            guide = ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(shadowOf(guide).getMessage().toString().contains(
+                    activity.getString(R.string.gms_guide_enabled)));
         }
     }
 

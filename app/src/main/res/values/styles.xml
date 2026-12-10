@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">PushGuard</string>
+    <string name="app_name" translatable="false">PushGuard</string>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#8CE8BD</item>

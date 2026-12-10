@@ -8,7 +8,7 @@ PushGuard is a native Android app for troubleshooting delayed or missing push no
 | --- | --- |
 | Live network status | Default transport, Android internet validation, captive portal, and Data Saver status for PushGuard. Updates while the dashboard is open. |
 | FCM endpoint | An on-demand DNS lookup and TCP handshake to Google's `mtalk.google.com:5228` on the current network. Compare Wi-Fi and mobile data. |
-| Google components | Installation, enabled state, and version of Google Play services and the Play Store in the current profile. |
+| Google components | Installation, enabled state, and version of Google Play services and the Play Store in the current profile. The Play services guide explains its role in FCM and suggests checks based on the detected state. |
 | Local notification | Whether PushGuard can post to its own test channel. The dashboard checks the app permission, channel importance, and Do Not Disturb. |
 | Power and HyperOS | Current battery saver and idle state, Android battery optimization status, and a guided settings checklist for affected apps. |
 

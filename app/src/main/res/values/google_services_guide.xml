@@ -1,0 +1,9 @@
+<resources>
+    <string name="gms_settings_action">Open Play services settings</string>
+    <string name="gms_guide_action">Why Google Play services matters</string>
+    <string name="gms_apps_action">Installed apps</string>
+    <string name="gms_guide_missing">PushGuard could not find Google Play services in this profile. On a China ROM with built-in Google support, check whether Settings offers Basic Google services and whether it is enabled.</string>
+    <string name="gms_guide_disabled">Google Play services is disabled. If the affected app uses FCM and HyperOS offers Enable in App info, enable Play services there and test again with the screen locked.</string>
+    <string name="gms_guide_enabled">Google Play services is enabled. If several apps that use FCM lag on the lock screen, open Play services settings. In App info, check Data usage for background data restrictions and Battery saver for the background policy, if HyperOS shows them. Try changing one setting, test, and restore it if delivery does not improve.</string>
+    <string name="gms_guide_message">Apps that use Firebase Cloud Messaging (FCM) can receive a push through Google Play services while the screen is locked. The receiving app may then need background access to fetch the message and show it. If it only appears after opening the app, either stage can be involved.\n\n%1$s\n\nIf only one app is affected, open Installed apps and check that app first. Change one setting at a time, then send a harmless test message while the phone is locked. Compare Wi-Fi and mobile data separately.\n\nPushGuard can check whether Play services is enabled and test TCP reachability. A successful TCP check does not verify the live FCM session or delivery to another app. There is no need to clear Play services data for these checks.</string>
+</resources>
