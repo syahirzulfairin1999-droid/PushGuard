@@ -84,7 +84,7 @@ public class AdvancedDiagnosticsTest {
     @Test public void pendingFcmTestDoesNotClaimAReceipt() {
         Context context = RuntimeEnvironment.getApplication();
         FcmTestService.arm(context);
-        assertTrue(FcmTestService.latest(context).startsWith("No test receipt recorded"));
+        assertTrue(FcmTestService.latest(context).startsWith("No test receipt matched"));
     }
 
     @Test public void fcmServiceRecordsOnlyMarkedReceiptsAfterOptIn() {

@@ -38,7 +38,7 @@ import java.util.concurrent.Future;
 public final class MainActivity extends Activity {
     private static final String GMS = "com.google.android.gms";
     private static final String STORE = "com.android.vending";
-    private static final String CHANNEL = "pushguard_display_test";
+    private static final String CHANNEL = NotificationChannels.LOCAL;
     private static final int TEST_PERMISSION = 1;
     private static final int BACKGROUND = Color.rgb(16, 24, 19);
     private static final int PANEL = Color.rgb(27, 40, 33);
@@ -90,8 +90,7 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         connectivity = getSystemService(ConnectivityManager.class);
         notifications = getSystemService(NotificationManager.class);
-        notifications.createNotificationChannel(new NotificationChannel(
-                CHANNEL, "Local display tests", NotificationManager.IMPORTANCE_HIGH));
+        NotificationChannels.prepare(this, false, false);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);

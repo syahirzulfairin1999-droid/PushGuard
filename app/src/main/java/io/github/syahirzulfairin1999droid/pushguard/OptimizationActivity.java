@@ -24,7 +24,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import com.google.firebase.messaging.FirebaseMessaging;
+import com.google.android.gms.common.ConnectionResult;
 
 import java.lang.ref.WeakReference;
 import java.util.concurrent.ExecutorService;
@@ -37,6 +37,9 @@ public final class OptimizationActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LinearLayout page;
     private TextView results;
+    private TextView applied;
+    private Button repairServicesButton;
+    private int playServicesCode = ConnectionResult.UNKNOWN;
     private Button scanButton;
     private Button monitorButton;
     private TextView fcmHistory;
@@ -87,6 +90,9 @@ public final class OptimizationActivity extends Activity {
         detail(GoogleCatalog.device());
         scanButton = button("Scan now", this::startScan);
         results = detail("Scan Google components, Android settings and FCM endpoint reachability.");
+        applied = detail("");
+        repairServicesButton = button("Open official Play services fix", this::openServicesRepair);
+        repairServicesButton.setEnabled(false);
         button("Google installation & updates", this::installationHelp);
         button("Google features & compatibility", this::showCatalog);
         button("Open Wi-Fi settings", () -> system(Settings.ACTION_WIFI_SETTINGS));
@@ -109,10 +115,13 @@ public final class OptimizationActivity extends Activity {
         detail("Use a Firebase project you control to test actual push delivery to PushGuard, including while locked.");
         fcmHistory = detail("");
         button("Set up or run FCM test", this::fcmDialog);
+        button("Renew PushGuard FCM registration", this::confirmRenewRegistration);
+        button("Retry temporary FCM registration failures", this::retrySettings);
         button("Start a timed delivery check", this::startDeliveryCheck);
         button("Refresh FCM receipt", () -> fcmHistory.setText(FcmTestService.latest(this)));
         button("FCM delay alert threshold", this::delaySettings);
-        if (state == null) startScan();
+        prepareNotificationChannels();
+        startScan();
     }
 
     @Override protected void onResume() {
@@ -141,9 +150,18 @@ public final class OptimizationActivity extends Activity {
         super.onDestroy();
     }
 
+    private void prepareNotificationChannels() {
+        int created = NotificationChannels.prepare(this, FcmTestConfig.enabled(this),
+                MonitorJob.alertsEnabled(this));
+        if (created > 0) DiagnosticLog.add(this, "Prepared " + created + " missing PushGuard notification channel(s).");
+        applied.setText(created > 0 ? "Applied: prepared " + created + " PushGuard notification channel(s)."
+                : "No missing PushGuard channels. System permissions and channel restrictions still apply.");
+    }
+
     private void startScan() {
         if (scan != null) return;
         scanButton.setEnabled(false);
+        repairServicesButton.setEnabled(false);
         results.setText("Checking Google components and the current network…");
         Context app = getApplicationContext();
         WeakReference<OptimizationActivity> owner = new WeakReference<>(this);
@@ -155,26 +173,32 @@ public final class OptimizationActivity extends Activity {
     private static void runScan(Context app, WeakReference<OptimizationActivity> owner, int generation) {
         String details;
         String summary;
+        int playServicesCode;
         try {
             ServicesScan.Result scan = ServicesScan.run(app);
             details = scan.details();
             summary = scan.summary();
+            playServicesCode = scan.playServicesCode();
         } catch (RuntimeException error) {
             details = "Scan could not be completed (" + error.getClass().getSimpleName() + ").";
             summary = details;
+            playServicesCode = ConnectionResult.UNKNOWN;
         }
+        int observedCode = playServicesCode;
         String report = details;
         String observation = summary;
         MAIN.post(() -> {
             OptimizationActivity activity = owner.get();
             if (activity != null && activity.scanGeneration == generation) {
-                activity.finishScan(report, observation);
+                activity.finishScan(report, observation, observedCode);
             }
         });
     }
 
-    private void finishScan(String report, String observation) {
+    private void finishScan(String report, String observation, int observedCode) {
         MAIN.removeCallbacks(scanTimeout);
+        playServicesCode = observedCode;
+        repairServicesButton.setEnabled(GoogleServicesRepair.resolution(this, observedCode) != null);
         scan = null;
         results.setText(report + "\n\nReview recommended settings or installation below. Autostart, "
                 + "Basic Google services and account-specific sync require checking in HyperOS Settings.");
@@ -189,6 +213,16 @@ public final class OptimizationActivity extends Activity {
             scan.cancel(true);
             scan = null;
         }
+    }
+
+    private void openServicesRepair() {
+        Intent official = GoogleServicesRepair.resolution(this, playServicesCode);
+        if (official == null) return;
+        Intent fallback = playServicesCode == ConnectionResult.SERVICE_DISABLED
+                ? new Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)
+                : new Intent(Intent.ACTION_VIEW, Uri.parse(
+                        "https://play.google.com/store/apps/details?id=com.google.android.gms"));
+        open(official, fallback);
     }
 
     private void installationHelp() {
@@ -400,6 +434,10 @@ public final class OptimizationActivity extends Activity {
                         + "message with pushguard_test set to 1 from your Firebase project. Keep credentials "
                         + "on your trusted sender. Check the diagnostic log after sending.")
                 .setNeutralButton("Remove project", (dialog, which) -> {
+                    if (FcmRegistration.busy()) {
+                        message("Registration in progress", "Wait for the current request to finish before removing the project.");
+                        return;
+                    }
                     FcmTestConfig.disable(getApplicationContext());
                     message("Test disabled", "PushGuard has stopped recording test delivery for this project.");
                 })
@@ -426,6 +464,7 @@ public final class OptimizationActivity extends Activity {
                 FcmTestConfig.configure(this, project.getText().toString().trim(),
                         appId.getText().toString().trim(), key.getText().toString().trim());
                 dialog.dismiss();
+                prepareNotificationChannels();
                 fcmDialog();
             } catch (IllegalArgumentException | IllegalStateException invalid) {
                 project.setError("Use valid Firebase values. If you just removed a project, reopen PushGuard before reconnecting.");
@@ -434,16 +473,70 @@ public final class OptimizationActivity extends Activity {
         dialog.show();
     }
 
+    private void confirmRenewRegistration() {
+        if (!FcmTestConfig.enabled(this)) {
+            configureFcm();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Renew PushGuard registration")
+                .setMessage("This asks Firebase to delete PushGuard’s current test token and obtain another. "
+                        + "Update your trusted sender with the returned token. This applies to PushGuard test notifications.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Renew my test token", (dialog, which) -> requestToken(true))
+                .show();
+    }
+
+    private void retrySettings() {
+        if (!FcmTestConfig.enabled(this)) {
+            configureFcm();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Retry temporary registration errors")
+                .setMessage((RegistrationRetryJob.enabled(this) ? "Automatic retry is on. " : "Automatic retry is off. ")
+                        + "After a temporary token request failure, Android can make up to three retries "
+                        + "when a network is available and the battery is healthy. Retries keep the existing registration.")
+                .setNegativeButton("Cancel", null)
+                .setNeutralButton("Turn off", (dialog, which) -> RegistrationRetryJob.setEnabled(this, false))
+                .setPositiveButton("Turn on", (dialog, which) -> {
+                    RegistrationRetryJob.setEnabled(this, true);
+                    requestToken(false);
+                }).show();
+    }
+
     private void requestToken() {
-        FirebaseMessaging.getInstance().getToken().addOnCompleteListener(this, task -> {
+        requestToken(false);
+    }
+
+    private void requestToken(boolean renew) {
+        if (FcmRegistration.busy()) {
+            message("Registration in progress", "Wait for the current token request to finish.");
+            return;
+        }
+        Context app = getApplicationContext();
+        var request = FcmRegistration.request(app, renew);
+        request.addOnCompleteListener(task -> {
+            if (!FcmTestConfig.enabled(app)) return;
+            if (task.isSuccessful()) {
+                RegistrationRetryJob.cancel(app);
+                DiagnosticLog.add(app, renew
+                        ? "PushGuard FCM token was renewed. Update the sender and verify delivery."
+                        : "PushGuard FCM registration token is available. Test receipt still needs verification.");
+            } else {
+                boolean queued = !renew && RegistrationRetryJob.queueAfterFailure(app, task.getException());
+                DiagnosticLog.add(app, queued
+                        ? "Temporary PushGuard FCM registration failure. A network-constrained retry is queued."
+                        : "PushGuard FCM registration request did not complete.");
+            }
+        });
+        request.addOnCompleteListener(this, task -> {
             if (!FcmTestConfig.enabled(this)) return;
             if (!task.isSuccessful()) {
-                DiagnosticLog.add(this, "FCM test registration token request failed.");
-                message("Token unavailable", "Check the Firebase project values, Google Play services and network.");
+                message("Token unavailable", renew
+                        ? "Renewal did not finish. If the old token was deleted, obtain a token before retesting."
+                        : "Check the Firebase project values, Google Play services and network. See the log for retry status.");
                 return;
             }
             String token = task.getResult();
-            DiagnosticLog.add(this, "Google issued an FCM test registration token.");
             new AlertDialog.Builder(this).setTitle("FCM test token")
                     .setMessage("Copy this token to your trusted test sender. It identifies this PushGuard installation.")
                     .setNegativeButton("Close", null)

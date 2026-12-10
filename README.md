@@ -4,7 +4,7 @@ PushGuard is a native Android app for troubleshooting delayed or missing push no
 
 ## Advanced Google Services and FCM
 
-Open **Optimize Google Services** for firmware details, the Google component scan, official installation links, diagnostic reports, scheduled checks, and an optional real FCM test. See the [advanced feature, security and installation report](docs/advanced.md).
+Open **Optimize Google Services** for firmware details, the Google component scan, official installation links, diagnostic reports, scheduled checks, and an optional real FCM test. See the [1.4 functional audit and recovery comparison](docs/functional-audit-1.4.md) and the [advanced setup report](docs/advanced.md).
 
 ## What it checks
 

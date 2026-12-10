@@ -14,22 +14,22 @@ import java.util.Date;
 import java.text.DateFormat;
 
 public final class FcmTestService extends FirebaseMessagingService {
-    static final String CHANNEL = "pushguard_fcm_test";
+    static final String CHANNEL = NotificationChannels.FCM;
 
     static String latest(Context context) {
         android.content.SharedPreferences history = history(context);
         long armed = history.getLong("armed", 0L);
-        long received = history.getLong("last_receipt", 0L);
+        long matchedSend = history.getLong("matched_send", 0L);
         String last = history.getString("latest", "No FCM test receipt recorded.");
-        if (armed > 0 && armed > received) {
+        if (armed > 0 && armed > matchedSend) {
             long wait = Math.max(0, TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis() - armed));
-            return "No test receipt recorded since the current test was started (" + wait + " s).\n" + last;
+            return "No test receipt matched to a send since the current test was started (" + wait + " s).\n" + last;
         }
         return last;
     }
 
     static void arm(Context context) {
-        history(context).edit().putLong("armed", System.currentTimeMillis()).apply();
+        history(context).edit().putLong("armed", System.currentTimeMillis()).remove("matched_send").apply();
     }
 
     static int delayAlertSeconds(Context context) {
@@ -57,8 +57,7 @@ public final class FcmTestService extends FirebaseMessagingService {
         String device = (power.isInteractive() ? "interactive" : "screen inactive")
                 + (power.isDeviceIdleMode() ? ", idle" : "");
         NotificationManager manager = getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel(
-                CHANNEL, "FCM delivery tests", NotificationManager.IMPORTANCE_HIGH));
+        NotificationChannels.prepare(this, true, false);
         NotificationChannel channel = manager.getNotificationChannel(CHANNEL);
         boolean allowed = manager.areNotificationsEnabled() && channel != null
                 && channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
@@ -77,10 +76,19 @@ public final class FcmTestService extends FirebaseMessagingService {
         }
         String observation = "FCM test received · " + timing + " · " + device
                 + (allowed ? " · notification requested" : " · notification blocked");
-        history(this).edit().putLong("last_receipt", now)
-                .putString("latest", DateFormat.getDateTimeInstance().format(new Date(now)) + "\n" + observation)
-                .apply();
+        var state = history(this);
+        var update = state.edit().putString("latest",
+                DateFormat.getDateTimeInstance().format(new Date(now)) + "\n" + observation);
+        long armed = state.getLong("armed", 0L);
+        if (armed > 0 && sent >= armed && sent <= now) update.putLong("matched_send", sent);
+        update.apply();
         DiagnosticLog.add(this, observation);
+    }
+
+    @Override public void onNewToken(String token) {
+        if (FcmTestConfig.enabled(this)) {
+            DiagnosticLog.add(this, "Firebase supplied a PushGuard test token. Check that the trusted sender has the current token.");
+        }
     }
 
     @Override public void onDeletedMessages() {

@@ -35,7 +35,10 @@ final class FcmTestConfig {
     }
 
     static void disable(Context context) {
+        if (FcmRegistration.busy()) throw new IllegalStateException("Registration in progress.");
+        RegistrationRetryJob.setEnabled(context, false);
         preferences(context).edit().clear().apply();
+        if (FirebaseApp.getApps(context).isEmpty()) return;
         FirebaseApp app = FirebaseApp.getInstance();
         FirebaseMessaging messaging = FirebaseMessaging.getInstance();
         messaging.setAutoInitEnabled(false);

@@ -72,9 +72,8 @@ public final class MonitorJob extends JobService {
             return;
         }
         if (!notifications.areNotificationsEnabled()) return;
-        String channelId = "pushguard_monitor_issues";
-        notifications.createNotificationChannel(new NotificationChannel(
-                channelId, "Google services scan alerts", NotificationManager.IMPORTANCE_DEFAULT));
+        String channelId = NotificationChannels.MONITOR;
+        NotificationChannels.prepare(context, FcmTestConfig.enabled(context), true);
         NotificationChannel channel = notifications.getNotificationChannel(channelId);
         if (channel == null || channel.getImportance() == NotificationManager.IMPORTANCE_NONE) return;
         PendingIntent details = PendingIntent.getActivity(context, 3,

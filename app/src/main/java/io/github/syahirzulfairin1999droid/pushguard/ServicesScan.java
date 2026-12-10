@@ -26,7 +26,7 @@ final class ServicesScan {
     record Component(String state, boolean installed) {}
     record Result(Component playServices, Component framework, Component store, Component account,
                   String availability, String internet, String dataSaver, String sync, String power,
-                  String endpoint) {
+                  String endpoint, int playServicesCode) {
         String details() {
             return "Google Play services: " + playServices.state()
                     + "\nGoogle Services Framework: " + framework.state()
@@ -80,7 +80,7 @@ final class ServicesScan {
             endpoint = "network changed during check";
         }
         return new Result(play, framework, store, account, availability(code), internet,
-                dataSaver, sync, background, endpoint);
+                dataSaver, sync, background, endpoint, code);
     }
 
     @SuppressWarnings("deprecation")
