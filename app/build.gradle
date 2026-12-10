@@ -17,7 +17,10 @@ android {
     testOptions {
         unitTests.includeAndroidResources = true
         unitTests.all {
-            systemProperty "robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2"
+            dependsOn 'prepareRobolectricSdks'
+            systemProperty 'robolectric.offline', 'true'
+            systemProperty 'robolectric.dependency.dir', layout.buildDirectory.dir('robolectric-sdks').get().asFile.absolutePath
+            testLogging.exceptionFormat = 'full'
         }
     }
 
@@ -27,7 +30,22 @@ android {
     }
 }
 
+// Resolve the same Android SDK images locally and in CI through Gradle's cache.
+configurations {
+    robolectricSdks {
+        canBeConsumed = false
+        transitive = false
+    }
+}
+
+tasks.register('prepareRobolectricSdks', Sync) {
+    from configurations.robolectricSdks
+    into layout.buildDirectory.dir('robolectric-sdks')
+}
+
 dependencies {
+    robolectricSdks 'org.robolectric:android-all-instrumented:12.1-robolectric-8229987-i7'
+    robolectricSdks 'org.robolectric:android-all-instrumented:13-robolectric-9030017-i7'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.16.1'
 }
