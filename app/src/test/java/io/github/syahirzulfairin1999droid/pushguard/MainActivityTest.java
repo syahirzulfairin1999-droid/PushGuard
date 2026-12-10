@@ -35,6 +35,14 @@ import org.robolectric.shadows.ShadowAlertDialog;
 public class MainActivityTest {
     private static final String CHANNEL = "pushguard_display_test";
 
+    @Test public void optimizeButtonOpensAdvancedDashboard() {
+        try (ActivityController<MainActivity> controller = launch()) {
+            MainActivity activity = controller.get();
+            Intent intent = tapForIntent(activity, "Optimize Google Services");
+            assertEquals(OptimizationActivity.class.getName(), intent.getComponent().getClassName());
+        }
+    }
+
     @Test public void settingsButtonsSendExpectedPublicIntents() {
         try (ActivityController<MainActivity> controller = launch()) {
             MainActivity activity = controller.get();

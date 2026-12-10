@@ -112,6 +112,7 @@ public final class OptimizationActivity extends Activity {
         button("Start a timed delivery check", this::startDeliveryCheck);
         button("Refresh FCM receipt", () -> fcmHistory.setText(FcmTestService.latest(this)));
         button("FCM delay alert threshold", this::delaySettings);
+        if (state == null) startScan();
     }
 
     @Override protected void onResume() {
@@ -175,8 +176,8 @@ public final class OptimizationActivity extends Activity {
     private void finishScan(String report, String observation) {
         MAIN.removeCallbacks(scanTimeout);
         scan = null;
-        results.setText(report + "\n\nAutostart, Basic Google services and Google account-specific sync "
-                + "require checking in HyperOS Settings. Scan again after changing one setting.");
+        results.setText(report + "\n\nReview recommended settings or installation below. Autostart, "
+                + "Basic Google services and account-specific sync require checking in HyperOS Settings.");
         scanButton.setEnabled(true);
         DiagnosticLog.add(this, "Manual scan · " + observation);
     }
