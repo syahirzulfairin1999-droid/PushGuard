@@ -31,21 +31,17 @@ android {
 }
 
 // Resolve the same Android SDK images locally and in CI through Gradle's cache.
-configurations {
-    robolectricSdks {
-        canBeConsumed = false
-        transitive = false
-    }
+def robolectricSdks = ['12.1-robolectric-8229987-i7', '13-robolectric-9030017-i7'].collect { sdk ->
+    configurations.detachedConfiguration(
+            dependencies.create("org.robolectric:android-all-instrumented:${sdk}@jar"))
 }
 
 tasks.register('prepareRobolectricSdks', Sync) {
-    from configurations.robolectricSdks
+    from robolectricSdks
     into layout.buildDirectory.dir('robolectric-sdks')
 }
 
 dependencies {
-    robolectricSdks 'org.robolectric:android-all-instrumented:12.1-robolectric-8229987-i7'
-    robolectricSdks 'org.robolectric:android-all-instrumented:13-robolectric-9030017-i7'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.16.1'
 }
