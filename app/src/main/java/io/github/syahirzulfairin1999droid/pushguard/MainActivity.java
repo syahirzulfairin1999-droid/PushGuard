@@ -19,6 +19,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
 import android.view.WindowInsets;
@@ -27,12 +29,11 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import java.io.IOException;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.Socket;
+import java.lang.ref.WeakReference;
+import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 
 public final class MainActivity extends Activity {
     private static final String GMS = "com.google.android.gms";
@@ -59,7 +60,16 @@ public final class MainActivity extends Activity {
     private ConnectivityManager connectivity;
     private boolean monitoring;
     private Network observedNetwork;
-    private boolean probeRunning;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final long PROBE_UI_TIMEOUT_MS = 12000;
+    private Future<?> activeProbe;
+    private final Runnable probeTimeout = () -> {
+        cancelProbe();
+        probeStatus.setText("Endpoint check timed out. Try again or compare another network.");
+        refresh();
+    };
+    private int probeGeneration;
+    private boolean networkSnapshotTaken;
 
     private final ConnectivityManager.NetworkCallback networkCallback =
             new ConnectivityManager.NetworkCallback() {
@@ -159,6 +169,10 @@ public final class MainActivity extends Activity {
 
     @Override protected void onStop() {
         monitoring = false;
+        if (activeProbe != null) {
+            cancelProbe();
+            probeStatus.setText("Check stopped when PushGuard left the screen.");
+        }
         connectivity.unregisterNetworkCallback(networkCallback);
         super.onStop();
     }
@@ -179,12 +193,12 @@ public final class MainActivity extends Activity {
 
     private void refresh() {
         Network active = connectivity.getActiveNetwork();
-        if (!java.util.Objects.equals(observedNetwork, active)) {
-            observedNetwork = active;
-            if (!probeRunning) {
-                probeStatus.setText("Network changed. Run a fresh endpoint check for this connection.");
-            }
+        if (networkSnapshotTaken && !Objects.equals(observedNetwork, active)) {
+            cancelProbe();
+            probeStatus.setText("Network changed. Run a fresh endpoint check for this connection.");
         }
+        networkSnapshotTaken = true;
+        observedNetwork = active;
         NetworkCapabilities capabilities = active == null ? null
                 : connectivity.getNetworkCapabilities(active);
         boolean validated = capabilities != null
@@ -202,14 +216,15 @@ public final class MainActivity extends Activity {
             default -> "off";
         };
         network.setText(networkResult + "\nData Saver: " + dataSaver);
-        probeButton.setEnabled(active != null && !probeRunning);
+        probeButton.setEnabled(active != null && activeProbe == null);
 
         ApplicationInfo gms = packageInfo(GMS);
         ApplicationInfo store = packageInfo(STORE);
         google.setText("Play services: " + packageStatus(GMS, gms)
                 + "\nPlay Store: " + packageStatus(STORE, store));
         boolean appNotifications = notifications.areNotificationsEnabled();
-        int importance = notifications.getNotificationChannel(CHANNEL).getImportance();
+        NotificationChannel channel = notifications.getNotificationChannel(CHANNEL);
+        int importance = channel == null ? NotificationManager.IMPORTANCE_UNSPECIFIED : channel.getImportance();
         notificationStatus.setText("PushGuard notifications: " + (appNotifications ? "allowed" : "blocked")
                 + "\nTest channel: " + channelStatus(importance)
                 + "\nDo Not Disturb: " + interruptionStatus());
@@ -226,7 +241,8 @@ public final class MainActivity extends Activity {
         if (!validated) findings++;
         if (gms == null || !gms.enabled) findings++;
         if (!appNotifications) findings++;
-        if (importance <= NotificationManager.IMPORTANCE_LOW) findings++;
+        if (importance != NotificationManager.IMPORTANCE_UNSPECIFIED
+                && importance <= NotificationManager.IMPORTANCE_LOW) findings++;
         if (power.isPowerSaveMode()) findings++;
         summary.setText(findings == 0 ? "No issues in the current snapshot"
                 : findings == 1 ? "1 item to review" : findings + " items to review");
@@ -264,6 +280,7 @@ public final class MainActivity extends Activity {
     }
 
     private static String channelStatus(int importance) {
+        if (importance == NotificationManager.IMPORTANCE_UNSPECIFIED) return "unavailable";
         if (importance == NotificationManager.IMPORTANCE_NONE) return "blocked";
         if (importance <= NotificationManager.IMPORTANCE_LOW) return "silent";
         return "allowed";
@@ -280,36 +297,39 @@ public final class MainActivity extends Activity {
     }
 
     private void probe() {
-        Network target = connectivity.getActiveNetwork();
-        if (target == null || probeRunning) return;
-        probeRunning = true;
-        probeStatus.setText("Checking mtalk.google.com on port 5228…");
         refresh();
-        probes.execute(() -> {
-            String result = checkEndpoint(target);
-            runOnUiThread(() -> {
-                if (isDestroyed()) return;
-                probeRunning = false;
-                refresh();
-                probeStatus.setText(target.equals(connectivity.getActiveNetwork()) ? result
-                        : "Network changed during the check. Run it again on the current connection.");
-            });
+        Network target = observedNetwork;
+        if (!monitoring || target == null || activeProbe != null) return;
+        int generation = ++probeGeneration;
+        probeStatus.setText("Checking mtalk.google.com on port 5228…");
+        probeButton.setEnabled(false);
+        WeakReference<MainActivity> owner = new WeakReference<>(this);
+        activeProbe = probes.submit(() -> runProbe(owner, generation, target));
+        MAIN.postDelayed(probeTimeout, PROBE_UI_TIMEOUT_MS);
+    }
+
+    private static void runProbe(WeakReference<MainActivity> owner, int generation, Network target) {
+        String result = EndpointProbe.check(target);
+        MAIN.post(() -> {
+            MainActivity activity = owner.get();
+            if (activity != null) activity.finishProbe(generation, target, result);
         });
     }
 
-    private static String checkEndpoint(Network target) {
-        InetAddress address;
-        try {
-            address = target.getByName("mtalk.google.com");
-        } catch (IOException error) {
-            return "DNS lookup failed for mtalk.google.com.";
-        }
-        try (Socket socket = target.getSocketFactory().createSocket()) {
-            socket.connect(new InetSocketAddress(address, 5228), 3500);
-            return "TCP port 5228 reachable. This check does not exercise FCM registration or delivery.";
-        } catch (IOException error) {
-            return "TCP port 5228 could not be reached on this attempt. Compare Wi-Fi and mobile data.";
-        }
+    private void finishProbe(int generation, Network target, String result) {
+        if (!monitoring || probeGeneration != generation) return;
+        MAIN.removeCallbacks(probeTimeout);
+        activeProbe = null;
+        refresh();
+        if (target.equals(observedNetwork)) probeStatus.setText(result);
+    }
+
+    private void cancelProbe() {
+        if (activeProbe == null) return;
+        probeGeneration++;
+        MAIN.removeCallbacks(probeTimeout);
+        activeProbe.cancel(true);
+        activeProbe = null;
     }
 
     private void requestLocalTest() {
@@ -334,18 +354,24 @@ public final class MainActivity extends Activity {
     }
 
     private void sendLocalTest() {
-        if (!notifications.areNotificationsEnabled()
-                || notifications.getNotificationChannel(CHANNEL).getImportance()
-                        == NotificationManager.IMPORTANCE_NONE) {
+        NotificationChannel channel = notifications.getNotificationChannel(CHANNEL);
+        if (!notifications.areNotificationsEnabled() || channel == null
+                || channel.getImportance() == NotificationManager.IMPORTANCE_NONE) {
             showNotificationSettings();
             return;
         }
-        notifications.notify(1, new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.ic_shield)
-                .setContentTitle("PushGuard display test")
-                .setContentText("Android posted a local test notification.")
-                .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .build());
+        try {
+            notifications.notify(1, new Notification.Builder(this, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_shield)
+                    .setContentTitle("PushGuard display test")
+                    .setContentText("This is a local notification from PushGuard.")
+                    .setVisibility(Notification.VISIBILITY_PUBLIC)
+                    .build());
+        } catch (SecurityException permissionChanged) {
+            refresh();
+            showNotificationSettings();
+            return;
+        }
         refresh();
         notificationStatus.setText(notificationStatus.getText() + "\nTest requested. Check the notification tray.");
     }

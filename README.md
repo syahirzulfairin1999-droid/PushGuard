@@ -14,12 +14,14 @@ PushGuard is a native Android app for troubleshooting delayed or missing push no
 
 ## Install
 
+For a direct APK, use the latest [GitHub release](https://github.com/syahirzulfairin1999-droid/PushGuard/releases/latest). The Actions build is also available as a ZIP:
+
 1. Open the repository's **Actions** tab and select a successful **Android** run.
 2. Download and extract the **PushGuard-debug** artifact. Open `app-debug.apk` with Android's package installer. If prompted, Android may require you to allow installation from your chosen download or file manager app.
 3. Open PushGuard and tap **Send local test**. Grant notification permission if prompted, then check the notification tray.
 4. Tap **Check FCM endpoint** on Wi-Fi and again on mobile data. Follow the **HyperOS optimization guide** and compare the same harmless push test with the screen on, locked, idle, and after a network switch.
 
-The artifact is a debug-signed APK. Android requires matching signatures for in-place updates. If two CI builds have different debug signing keys, uninstall the old build before installing the new one.
+The direct release APK is signed and non-debuggable. The Actions artifact is a separate debug-signed APK. Android requires matching signatures for in-place updates. If you installed the earlier Actions APK, uninstall PushGuard before switching to the direct release APK.
 
 ## Android and HyperOS limits
 
@@ -29,7 +31,7 @@ Android sandboxes other apps' notification channels and FCM registrations. Hyper
 
 PushGuard does not read other apps' notifications, messages, passwords, or OTPs. It uses no privileged access, debugging mode, hidden APIs, account access, or system writes. The only outbound operation is the optional DNS lookup and TCP handshake for the endpoint check. PushGuard sends no application payload, identifiers, or diagnostic logs. There is no analytics SDK.
 
-See [research and device validation](docs/research.md) for the upstream projects, Android references, and manual test procedure.
+See the [technical audit and device acceptance procedure](docs/audit.md), and [research and device validation](docs/research.md) for the upstream projects, Android references, and manual test procedure.
 
 ## Build
 
